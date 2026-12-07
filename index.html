@@ -1147,7 +1147,7 @@ function lockNow() {
   var pending = cfg().dirty && lock.token ? Promise.race([syncNow(), new Promise(function (r) { setTimeout(r, 3000); })]) : null;
   return saving.then(function () { return pending; }).then(function () {
     lock.dek = null; lock.dekRaw = null; lock.token = null; lock.usedCode = false; lock.setup = null; lock.joining = null; lock.codeOpen = false;
-    state = emptyState(); lock.locked = true; sync.conflict = null; clearTimeout(sync.timer);
+    state = emptyState(); lock.locked = true; sync.conflict = null; clearTimeout(sync.timer); inbox.last = 0;
     ui.tab = 'plan'; render(); window.scrollTo(0, 0);
   });
 }
@@ -1245,6 +1245,7 @@ function syncNow() {
   }).then(function () {
     sync.busy = null; updateStatus(); if (ui.tab === 'settings' && !lock.setup && !lock.joining) render();
     if (sync.again) { sync.again = false; return syncNow(); }
+    if (!sync.conflict && !cfg().lastError) checkInbox();
   });
   return sync.busy;
 }
@@ -1271,6 +1272,124 @@ function updateStatus(now) {
   var c = cfg(), t = 'Encrypted on this device.';
   if (c.repo && lock.token) t += now ? ' ' + now : c.lastError ? ' Sync problem: see Settings.' : c.syncedAt ? ' Synced ' + agoText(c.syncedAt) + (c.dirty ? ', changes waiting.' : '.') : '';
   el.textContent = t;
+}
+
+/* ---------- Inbox: readable files dropped into the sync repo's inbox/ folder are added here ---------- */
+// A file such as inbox/2026-12-08-recipes.json looks like
+//   { "mealbook": "inbox", "recipes": [...], "pantry": [...], "plan": [...], "shopping": [...] }
+// Each file is added once. Once the result has synced (encrypted), the file is deleted from the repo.
+// state.inboxDone remembers handled files, so a delete that fails never adds anything twice.
+var inbox = { busy: null, last: 0, bad: {} };
+function clip(s, n) { return String(s == null ? '' : s).slice(0, n || 200); }
+function listOf(v, sep) { return Array.isArray(v) ? v : v == null || v === '' ? [] : String(v).split(sep); }
+function recipeByName(n) { var k = normKey(n); for (var i = 0; i < state.recipes.length; i++) if (normKey(state.recipes[i].name) === k) return state.recipes[i]; return null; }
+function slotOf(s) { s = String(s || 'Dinner').toLowerCase(); for (var i = 0; i < SLOTS.length; i++) if (SLOTS[i].toLowerCase() === s) return SLOTS[i]; return null; }
+function isDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(fromISO(s)); }
+// Adds one inbox file to state. Returns what it added; throws if the file is not an inbox file.
+function applyInbox(doc) {
+  if (!doc || typeof doc !== 'object' || doc.mealbook !== 'inbox') throw new Error('not an inbox file');
+  var got = { recipes: [], skipped: [], pantry: 0, meals: 0, shopping: 0, problems: [] };
+  listOf(doc.recipes).slice(0, 100).forEach(function (x) {
+    var name = x && clip(x.name, 120).trim(); if (!name) return;
+    var r = recipeByName(name);
+    if (r && !x.replace) { got.skipped.push(name); return; }
+    if (!r) { r = { id: uid() }; state.recipes.push(r); }
+    r.name = name; r.servings = Math.max(1, Math.min(99, Math.round(+x.servings) || 2));
+    r.time = +x.time > 0 ? String(Math.round(+x.time)) : '';
+    r.tags = listOf(x.tags, ',').map(function (t) { return clip(t, 40).trim(); }).filter(Boolean).slice(0, 12);
+    r.ingredients = listOf(x.ingredients, '\n').slice(0, 80).map(function (l) { return parseIngredient(clip(l, 200)); }).filter(Boolean);
+    r.steps = listOf(x.steps, '\n').slice(0, 60).map(function (s) { return clip(s, 2000); }).join('\n');
+    r.notes = clip(x.notes, 4000); r.source = /^https?:\/\/\S+$/.test(x.source || '') ? clip(x.source, 500) : '';
+    got.recipes.push(name);
+  });
+  listOf(doc.pantry).slice(0, 200).forEach(function (x) {
+    var line = typeof x === 'string' ? x : x && (x.line || [x.qty, x.unit, x.item || x.name].filter(function (v) { return v != null && v !== ''; }).join(' '));
+    var ing = parseIngredient(clip(line, 200)); if (!ing) return;
+    var cat = x && CATS.indexOf(x.cat) >= 0 ? x.cat : '';
+    var p = addToPantry(normKey(ing.item), ing.item, ing.qty == null ? 1 : ing.qty, ing.unit, cat);
+    if (cat) p.cat = cat; if (x && x.staple) p.staple = true; if (x && +x.low > 0) p.low = +x.low;
+    got.pantry++;
+  });
+  listOf(doc.plan).slice(0, 100).forEach(function (x) {
+    if (!x || !isDate(x.date)) { got.problems.push('a meal without a valid date'); return; }
+    var slot = slotOf(x.meal || x.slot); if (!slot) { got.problems.push('a meal on ' + x.date + ' with an unknown meal time'); return; }
+    var wk = mondayOf(fromISO(x.date)), key = slotKey(daysBetween(wk, x.date), slot), list = ensurePlan(wk).meals[key] || (ensurePlan(wk).meals[key] = []);
+    var label = /^leftovers$/i.test(x.label || '') ? 'Leftovers' : /^eat out$/i.test(x.label || '') ? 'Eat out' : '';
+    if (label) { list.push({ id: uid(), label: label }); got.meals++; return; }
+    var r = recipeByName(x.recipe || '');
+    if (!r) { got.problems.push('"' + clip(x.recipe, 60) + '" is not a recipe'); return; }
+    if (list.some(function (m) { return m.recipeId === r.id; })) return;
+    list.push({ id: uid(), recipeId: r.id, servings: Math.max(1, Math.min(99, Math.round(+x.servings) || r.servings || 2)) }); got.meals++;
+  });
+  listOf(doc.shopping).slice(0, 100).forEach(function (x) {
+    var text = clip(typeof x === 'string' ? x : x && x.text, 200).trim(); if (!text) return;
+    var d = x && isDate(x.date || x.week) ? (x.date || x.week) : todayISO();
+    shopState(mondayOf(fromISO(d))).extras.push({ id: uid(), text: text, done: false }); got.shopping++;
+  });
+  return got;
+}
+function inboxText(t) {
+  var parts = [];
+  if (t.recipes.length) parts.push(t.recipes.length === 1 ? 'recipe ' + t.recipes[0] : t.recipes.length + ' recipes');
+  if (t.pantry) parts.push(t.pantry + ' pantry ' + (t.pantry === 1 ? 'item' : 'items'));
+  if (t.meals) parts.push(t.meals + ' planned ' + (t.meals === 1 ? 'meal' : 'meals'));
+  if (t.shopping) parts.push(t.shopping + ' shopping ' + (t.shopping === 1 ? 'item' : 'items'));
+  var s = parts.length ? 'Added ' + parts.join(', ') : 'Nothing new to add';
+  if (t.skipped.length) s += '. Already had ' + t.skipped.join(', ');
+  if (t.problems.length) s += '. Skipped ' + t.problems.slice(0, 3).join('; ');
+  return s + '.';
+}
+function contentsPath(c, p) { return '/repos/' + c.repo + '/contents/' + p.split('/').map(encodeURIComponent).join('/'); }
+function checkInbox(force) {
+  if (inbox.busy) return inbox.busy;
+  if (!syncReady() || sync.conflict || (!force && Date.now() - inbox.last < 60000)) return Promise.resolve();
+  inbox.last = Date.now();
+  var c = cfg(), handled = [], fresh = 0, bad = [], total = { recipes: [], skipped: [], pantry: 0, meals: 0, shopping: 0, problems: [] };
+  inbox.busy = ghFetch('GET', contentsPath(c, 'inbox')).then(function (res) {
+    if (res.status === 404) return [];
+    if (!res.ok) throw ghErr(res, 'read the inbox folder');
+    return res.json();
+  }).then(function (list) {
+    var files = (Array.isArray(list) ? list : []).filter(function (f) { return f.type === 'file' && /\.json$/i.test(f.name); }).slice(0, 20);
+    return files.reduce(function (p, f) {
+      return p.then(function () {
+        var tag = f.path + '@' + f.sha;
+        if ((state.inboxDone || []).indexOf(tag) >= 0) { handled.push(f); return; }
+        if (inbox.bad[tag]) { bad.push(f.name); return; }
+        return ghFetch('GET', contentsPath(c, f.path)).then(function (res) {
+          if (!res.ok) throw ghErr(res, 'read the inbox folder');
+          return res.json();
+        }).then(function (j) {
+          if (!syncReady()) return;
+          var doc, before = JSON.stringify(state), got;
+          try { doc = JSON.parse(td.decode(unb64(String(j.content || '').replace(/\s/g, '')))); got = applyInbox(doc); }
+          catch (e) { state = Object.assign(emptyState(), JSON.parse(before)); inbox.bad[tag] = 1; bad.push(f.name); return; }
+          ['recipes', 'skipped', 'problems'].forEach(function (k) { total[k] = total[k].concat(got[k]); });
+          ['pantry', 'meals', 'shopping'].forEach(function (k) { total[k] += got[k]; });
+          state.inboxDone = (state.inboxDone || []).concat(tag).slice(-200);
+          handled.push(f); fresh++;
+        });
+      });
+    }, Promise.resolve());
+  }).then(function () {
+    var c2 = cfg();
+    if (fresh) { c2.inbox = { at: new Date().toISOString(), text: inboxText(total) }; }
+    c2.inboxError = bad.length ? 'Could not read ' + bad.join(', ') + ' in the inbox folder. It was left there.' : '';
+    setCfg(c2);
+    if (!handled.length || !syncReady()) return;
+    if (fresh) { commit(); toast('From the inbox: ' + c2.inbox.text); }
+    // Delete the files only once the added data is safely on GitHub, encrypted.
+    return saving.then(syncNow).then(function () {
+      var c3 = cfg(); if (c3.dirty || c3.lastError || sync.conflict) return;
+      return handled.reduce(function (p, f) {
+        return p.then(function () { return ghFetch('DELETE', contentsPath(c3, f.path), { message: 'Mealbook added ' + f.name, sha: f.sha }); })
+          .then(function (res) { if (!res.ok && res.status !== 404) throw ghErr(res, 'remove handled inbox files'); });
+      }, Promise.resolve());
+    });
+  }).catch(function (e) { var c4 = cfg(); c4.inboxError = e.message; setCfg(c4); }).then(function () {
+    inbox.busy = null; if (ui.tab === 'settings' && !lock.setup && !lock.joining) render();
+  });
+  return inbox.busy;
 }
 
 /* ---------- Lock, settings and setup screens ---------- */
@@ -1318,6 +1437,9 @@ function viewSettings() {
     h += '<p>Syncing with <strong>' + esc(c.repo) + '</strong>. Only encrypted data is stored there.</p>' +
       (c.lastError ? '<p class="err" role="alert">' + esc(c.lastError) + '</p>' : '') +
       '<p class="muted small">' + (sync.busy ? 'Syncing now…' : c.syncedAt ? 'Last synced ' + agoText(c.syncedAt) + (c.dirty ? '. Some changes are waiting to upload.' : '.') : 'Not synced yet.') + '</p>' +
+      '<p class="muted small"><strong>Inbox:</strong> files put in the <code>inbox</code> folder of this repo are added here, then removed from the repo.' +
+      (c.inbox ? ' Last time (' + esc(agoText(c.inbox.at)) + '): ' + esc(c.inbox.text) : '') + '</p>' +
+      (c.inboxError ? '<p class="err" role="alert">' + esc(c.inboxError) + '</p>' : '') +
       '<div class="row"><button class="btn ink" data-act="sync-now">Sync now</button><button class="btn quiet" data-act="sync-off">Stop syncing on this device</button></div>';
   } else {
     h += on ? '<p>Keep an encrypted copy in a private GitHub repo, so your phone and computer share the same plans. Each change is saved as a commit, so GitHub keeps the history.</p>'
@@ -1447,7 +1569,7 @@ var LOCK_ACTS = {
       render(); updateStatus(); toast('Lock turned off');
     });
   },
-  'sync-now': function () { syncNow().then(function () { render(); }); },
+  'sync-now': function () { syncNow().then(function () { return checkInbox(true); }).then(function () { render(); }); },
   'sync-off': function () {
     if (!ask('Stop syncing on this device? Your data stays here, and the copy on GitHub is left as it is.')) return;
     lock.token = null; writeJSON(TKEY, null); writeJSON(SKEY, null); clearTimeout(sync.timer); sync.conflict = null;

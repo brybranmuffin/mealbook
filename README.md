@@ -60,10 +60,49 @@ Mealbook uploads a few seconds after each change and when you leave the app. It 
 
 If you change things on two devices before either one syncs, Mealbook asks which version to keep.
 
+### Add things through the inbox folder
+
+Mealbook can pick up recipes, pantry items, planned meals and shopping items from an `inbox` folder in your sync repo. This lets someone or something add to Mealbook without your key, for example an assistant you've given access to the repo.
+
+- When Mealbook is unlocked and syncing, it checks `inbox/` after each sync, at most once a minute, and straight after you unlock or tap **Sync now**.
+- It adds each `.json` file once. After the result has synced (encrypted), it deletes the file from the repo. The delete commit is named "Mealbook added <file name>".
+- Recipes whose name you already have are skipped, unless the entry has `"replace": true`.
+- Pantry items are added to what you have, like buying them.
+- A file it can't read is left in place, and Settings shows its name.
+- **Inbox files are not encrypted.** They're readable by anyone with access to the repo until Mealbook removes them. Keep the repo private.
+
+The file format:
+
+```json
+{
+  "mealbook": "inbox",
+  "recipes": [
+    {
+      "name": "Shakshuka",
+      "servings": 2,
+      "time": 25,
+      "tags": ["breakfast", "vegetarian"],
+      "ingredients": ["1 tbsp olive oil", "1 onion, diced", "400 g canned tomatoes", "4 eggs"],
+      "steps": ["Soften the onion in the oil.", "Add the tomatoes, simmer 10 min.", "Crack in the eggs, cover, cook 6 min."],
+      "notes": "",
+      "source": "https://example.com/shakshuka"
+    }
+  ],
+  "pantry": ["2 kg potatoes", { "line": "12 eggs", "cat": "Dairy & eggs", "staple": false, "low": 4 }],
+  "plan": [
+    { "date": "2026-12-15", "meal": "Dinner", "recipe": "Shakshuka", "servings": 3 },
+    { "date": "2026-12-16", "meal": "Lunch", "label": "Leftovers" }
+  ],
+  "shopping": ["paper towels", { "text": "birthday candles", "date": "2026-12-15" }]
+}
+```
+
+Every section is optional. `meal` is Breakfast, Lunch or Dinner. `label` can be "Leftovers" or "Eat out". A planned meal must name a recipe you have or one in the same file. Shopping items go on the list for the week of `date`, or this week.
+
 ### What is stored where
 
 - **On the device:** your data, encrypted. Your GitHub token, encrypted. The encrypted copies of the data key: one per passkey, plus one for the recovery code.
-- **On GitHub:** one file, `mealbook.vault.json`, holding the same encrypted data. Your token is not in it.
+- **On GitHub:** one file, `mealbook.vault.json`, holding the same encrypted data. Your token is not in it. Inbox files, if any, sit in `inbox/` unencrypted until Mealbook picks them up.
 - **Nowhere:** the recovery code itself. Your Face ID data never leaves Apple's Secure Enclave.
 
 How the encryption works: a random 256-bit key encrypts the data (AES-GCM). That key is stored twice, each copy encrypted. One copy is unlocked by a secret only your passkey can produce after Face ID (the WebAuthn PRF extension). The other is unlocked by the recovery code (PBKDF2-SHA-256, 600,000 rounds).
