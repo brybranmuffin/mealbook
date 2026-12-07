@@ -21,7 +21,7 @@ On a phone the tabs sit in a bar at the bottom. The plan shows one day at a time
 
 **It works with no signal.** After the first visit the app is saved on the phone. With signal it loads the latest version. With no signal, or after 3 seconds of waiting, it opens the saved copy.
 
-The home-screen app keeps its own saved data, separate from the browser tab on the same phone. Use Export backup and Import backup to move data between them.
+On iPhone, the home-screen app keeps its own saved data, separate from Safari on the same phone. Use Export backup and Import backup to move data between them. On Android the two share the same data.
 
 Units that add up across recipes: g, kg, oz, lb (weight); ml, l, tsp, tbsp, cup, fl oz (volume); and counts such as can, clove, slice, bunch, or no unit (`2 onions`). The app only adds amounts of the same kind, so "1 kg rice" and "1 cup rice" stay separate lines.
 
