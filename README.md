@@ -25,6 +25,51 @@ On iPhone, the home-screen app keeps its own saved data, separate from Safari on
 
 Units that add up across recipes: g, kg, oz, lb (weight); ml, l, tsp, tbsp, cup, fl oz (volume); and counts such as can, clove, slice, bunch, or no unit (`2 onions`). The app only adds amounts of the same kind, so "1 kg rice" and "1 cup rice" stay separate lines.
 
+## Face ID lock and sync
+
+Both are optional. Set them up from the lock button at the top right.
+
+### Turn on the Face ID lock
+
+1. Tap the lock button, then **Turn on Face ID lock**.
+2. Approve with Face ID. On iPhone you confirm a second time: the first scan creates the passkey, the second lets Mealbook use it for encryption.
+3. Save the **recovery code** it shows, for example in your password manager. Tick the box and tap **Turn on the lock**.
+
+From then on, everything Mealbook saves on the device is encrypted. Opening the app shows a lock screen. It locks again after 5 minutes in the background; you can change that in Settings.
+
+Needs: iPhone or iPad on iOS 18 or later (Safari or the home-screen app), a Mac with Touch ID, or Android with current Chrome. The passkey is saved in your iCloud Keychain (the Passwords app) or Google Password Manager.
+
+### Set up sync with GitHub
+
+1. Create a **private** repository on GitHub, for example `mealbook-data`. Tick "Add a README file" so it is not empty.
+2. Create a token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
+   - Name: `Mealbook`. Expiration: your choice. When it runs out, Mealbook says so and you paste a new one.
+   - Repository access: **Only select repositories** → `mealbook-data`.
+   - Permissions: Repository permissions → **Contents → Read and write**. Nothing else.
+   - Generate, then copy the token.
+3. In Mealbook: lock button → **Sync with GitHub** → enter `your-name/mealbook-data` and the token → **Connect**.
+
+Mealbook uploads a few seconds after each change and when you leave the app. It checks for changes when you come back. Each upload is a commit, so GitHub keeps every past version.
+
+### Add another device
+
+1. Open the site on the other device and tap the lock button.
+2. Under **Sync with GitHub**, enter the same repo and a token. The same token works, or make one per device.
+3. Unlock with **Face ID** if your passkey syncs to that device through iCloud Keychain, or with your **recovery code**.
+4. If you used the code, tap **Add Face ID** so you won't need it next time.
+
+If you change things on two devices before either one syncs, Mealbook asks which version to keep.
+
+### What is stored where
+
+- **On the device:** your data, encrypted. Your GitHub token, encrypted. The encrypted copies of the data key: one per passkey, plus one for the recovery code.
+- **On GitHub:** one file, `mealbook.vault.json`, holding the same encrypted data. Your token is not in it.
+- **Nowhere:** the recovery code itself. Your Face ID data never leaves Apple's Secure Enclave.
+
+How the encryption works: a random 256-bit key encrypts the data (AES-GCM). That key is stored twice, each copy encrypted. One copy is unlocked by a secret only your passkey can produce after Face ID (the WebAuthn PRF extension). The other is unlocked by the recovery code (PBKDF2-SHA-256, 600,000 rounds).
+
+**If you lose both your passkeys and the recovery code, the data cannot be recovered.** You can make a new recovery code any time in Settings; the old one then stops working. "Export backup" saves an unencrypted copy, so keep exports somewhere private.
+
 ## Host it on GitHub Pages
 
 1. Create a new repository on GitHub, for example `mealbook`. Private repos need a paid plan for Pages; a public repo is fine because your data never goes into it.
@@ -36,7 +81,7 @@ Run it locally by opening `index.html` in a browser, or with `python3 -m http.se
 
 ## Where your data lives
 
-Everything is saved in your browser's local storage on the device you use. GitHub only serves the app file. It never sees your recipes or plans.
+Everything is saved in your browser's local storage on the device you use. GitHub Pages only serves the app file. Unless you turn on sync, GitHub never sees your recipes or plans. With sync on, it stores only the encrypted copy described above.
 
 - Use **Export backup** (bottom of the page) now and then. It downloads a `.json` file.
 - To move to another device or browser, export on one and **Import backup** on the other.

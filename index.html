@@ -92,6 +92,32 @@
   .meal .x:hover { color: var(--fg); }
   select.add { width: 100%; min-height: 34px; padding: 4px 8px; color: var(--muted); background: transparent; border-style: dashed; }
   .daystrip { display: none; }
+  /* Lock, settings */
+  .top .tabs { margin-left: auto; }
+  .gear { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto; }
+  .gear:hover { color: var(--fg); border-color: var(--fg); }
+  .gear[aria-current="page"] { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+  body.locked nav.tabs, body.locked footer.data, body.locked .gear, body.locked #banner { display: none !important; }
+  body.locked { padding-bottom: 0 !important; }
+  .lockscreen { min-height: 70vh; display: flex; align-items: center; justify-content: center; }
+  .lockcard { width: 100%; max-width: 420px; text-align: center; padding: 32px 24px; }
+  .lockcard h1 { font-size: 26px; margin-bottom: 4px; }
+  .lockicon { width: 56px; height: 56px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .btn.big { width: 100%; min-height: 52px; font-size: 17px; margin-top: 8px; }
+  details { margin-top: 16px; text-align: left; }
+  details summary { cursor: pointer; color: var(--muted); min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  .codeform { display: flex; gap: 8px; margin-top: 8px; }
+  .codeform input { flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); text-transform: uppercase; }
+  .codebox { font-family: var(--font-mono); font-size: 19px; letter-spacing: 0.04em; background: var(--bg); border: 1px dashed var(--fg); border-radius: 12px; padding: 16px; text-align: center; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+  .codebox span { white-space: nowrap; }
+  .err { color: #b42318; }
+  .settings { max-width: 720px; }
+  .settings .form input { width: 100%; }
+  .settings h2 { margin-bottom: 8px; }
+  label.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  label.check input { flex: 0 0 auto; margin-top: 2px; }
+  .pill.okpill { border-color: var(--accent); color: var(--accent); }
+  .banner.warn { border-color: #b45309; }
   .sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; }
   .notes { margin-top: 16px; }
   /* Two-column layouts */
@@ -256,6 +282,7 @@
       <button data-act="tab" data-tab="recipes"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13v2H6M9 7h6M9 11h4"/></svg></span>Recipes</button>
       <button data-act="tab" data-tab="history"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span>History</button>
     </nav>
+    <button id="gear" class="gear" data-act="tab" data-tab="settings" aria-label="Face ID and sync settings" title="Face ID and sync"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
   </header>
   <div id="banner"></div>
   <main id="main"><p class="empty">Loading your meal plan.</p></main>
@@ -421,9 +448,9 @@ var ui = { tab: 'plan', week: thisWeek(), day: (new Date().getDay() + 6) % 7, re
 function emptyState() { return { version: 1, recipes: [], plans: {}, pantry: [], shopping: {}, sample: false }; }
 function load() { try { var s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch (e) { storageOK = false; } return null; }
 function save() {
+  if (lock.vault) { if (lock.dek && !lock.locked) vaultSave(); return; }
   try { localStorage.setItem(KEY, JSON.stringify(state)); storageOK = true; } catch (e) { storageOK = false; }
-  var el = document.getElementById('savestate');
-  if (el) el.textContent = storageOK ? 'Saved in this browser. Export a backup now and then.' : 'This browser is not letting the page save. Export a backup before you close it.';
+  updateStatus();
 }
 function recipeById(id) { for (var i = 0; i < state.recipes.length; i++) if (state.recipes[i].id === id) return state.recipes[i]; return null; }
 function pantryByKey(k) { for (var i = 0; i < state.pantry.length; i++) if (state.pantry[i].key === k) return state.pantry[i]; return null; }
@@ -820,9 +847,14 @@ function viewHistory() {
 /* ---------- render + events ---------- */
 var VIEWS = { plan: viewPlan, shop: viewShop, pantry: viewPantry, recipes: viewRecipes, history: viewHistory };
 function render() {
+  var body = document.body;
+  if (body && body.classList) body.classList.toggle('locked', !!lock.locked);
+  if (lock.locked) { document.getElementById('main').innerHTML = viewLock(); document.getElementById('banner').innerHTML = ''; return; }
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === ui.tab ? 'true' : 'false'); });
+  var gear = document.getElementById('gear'); if (gear) gear.setAttribute('aria-current', ui.tab === 'settings' ? 'page' : 'false');
   document.getElementById('main').innerHTML = VIEWS[ui.tab]();
-  document.getElementById('banner').innerHTML = state.sample ?
+  var lb = lockBanner();
+  document.getElementById('banner').innerHTML = lb ? lb : state.sample && ui.tab !== 'settings' ?
     '<div class="banner"><p><strong>You are looking at sample data.</strong> 9 recipes, a stocked pantry and 3 past weeks, so you can try every screen.</p>' +
     '<button class="btn" data-act="keep-recipes">Keep recipes, clear the rest</button><button class="btn" data-act="start-empty">Start empty</button>' +
     '<button class="btn quiet" data-act="keep-sample">Keep all</button></div>' : '';
@@ -843,7 +875,7 @@ function ask(msg) { try { return window.confirm(msg); } catch (e) { return false
 function findMeal(wk, k, id) { var l = (state.plans[wk] && state.plans[wk].meals[k]) || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
 
 var ACTS = {
-  tab: function (el) { ui.tab = el.dataset.tab; ui.showText = false; render(); window.scrollTo(0, 0); },
+  tab: function (el) { ui.tab = el.dataset.tab; ui.showText = false; lock.err = ''; render(); window.scrollTo(0, 0); },
   week: function (el) { var d = +el.dataset.d; ui.week = d === 0 ? thisWeek() : addDays(ui.week, 7 * d); if (ui.week === thisWeek()) ui.day = todayIndex(); ui.showText = false; render(); },
   day: function (el) { ui.day = +el.dataset.i; render(); },
   fill: function () { var n = fillDinners(ui.week); commit(n ? 'Added ' + n + ' dinners, favouring what the pantry covers' : 'No empty dinners to fill'); },
@@ -945,18 +977,565 @@ var FORMS = {
 };
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-act]'); if (!el || !ACTS[el.dataset.act]) return;
+  if (lock.locked && el.dataset.act !== 'unlock-pk') return;
   ACTS[el.dataset.act](el, e);
 });
 document.addEventListener('change', function (e) {
-  var el = e.target.closest('[data-change]'); if (el && CHANGES[el.dataset.change]) CHANGES[el.dataset.change](el, e);
+  var el = e.target.closest('[data-change]'); if (lock.locked) return; if (el && CHANGES[el.dataset.change]) CHANGES[el.dataset.change](el, e);
 });
 document.addEventListener('submit', function (e) {
   var f = e.target; if (!f.dataset || !FORMS[f.dataset.form]) return;
-  e.preventDefault(); FORMS[f.dataset.form](f);
+  e.preventDefault(); if (lock.locked && f.dataset.form !== 'unlock-code') return; FORMS[f.dataset.form](f);
 });
 document.addEventListener('input', function (e) {
   if (e.target.id === 'rq') { ui.rq = e.target.value; document.getElementById('rlist').innerHTML = recipeList(); }
   if (e.target.id === 'pq') { ui.pq = e.target.value; document.getElementById('ptable').innerHTML = pantryTable(ui.pq.toLowerCase()); }
+});
+
+/* ---------- Face ID lock: passkeys + encrypted storage ---------- */
+// How it works: one random data key encrypts everything Mealbook saves.
+// That data key is itself stored encrypted ("wrapped") twice:
+//   - by a secret that only a passkey can produce (the WebAuthn PRF extension), after Face ID;
+//   - by the recovery code, stretched with PBKDF2.
+// Nothing readable is stored on the device or sent to GitHub.
+var VKEY = 'mealbook.vault', TKEY = 'mealbook.secret', SKEY = 'mealbook.sync', PKEY = 'mealbook.prefs';
+var CODE_ITER = 600000;
+var te = new TextEncoder(), td = new TextDecoder();
+var subtle = (typeof crypto !== 'undefined' && crypto.subtle) || null;
+var lock = { vault: null, dek: null, dekRaw: null, token: null, locked: false, hiddenAt: 0, setup: null, joining: null, usedCode: false, err: '', busy: '' };
+var saving = Promise.resolve();
+
+function b64(buf) { var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function unb64(s) { var bin = atob(s), b = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; }
+function rand(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+function readJSON(k) { try { var s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function writeJSON(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function prefs() { var p = readJSON(PKEY) || {}; if (!p.autoLock) p.autoLock = 5; return p; }
+function cfg() { return readJSON(SKEY) || {}; }
+function setCfg(c) { writeJSON(SKEY, c); }
+
+function deviceLabel() {
+  var u = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android phone' : /Macintosh|Mac OS/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows PC' : 'browser';
+}
+function bio() {
+  var d = deviceLabel();
+  return d === 'iPhone' || d === 'iPad' ? 'Face ID' : d === 'Mac' ? 'Touch ID' : d === 'Windows PC' ? 'Windows Hello' : d === 'Android phone' ? 'fingerprint' : 'passkey';
+}
+function canPasskey() { return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create && subtle); }
+function isPk(k) { return k.kind === 'passkey'; }
+
+function aesKey(raw) { return subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+function seal(key, bytes) {
+  var iv = rand(12);
+  return subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, bytes).then(function (ct) { return { iv: b64(iv), ct: b64(ct) }; });
+}
+function unseal(key, box) { return subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct)).then(function (pt) { return new Uint8Array(pt); }); }
+function prfKek(secret) {
+  return subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']).then(function (k) {
+    return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: te.encode('mealbook data key v1') }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+function codeKek(code, salt, iter) {
+  return subtle.importKey('raw', te.encode(normCode(code)), 'PBKDF2', false, ['deriveKey']).then(function (k) {
+    return subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: iter }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+
+// Recovery code: 25 characters (125 random bits) in groups of five. O/0, I/L/1 are treated alike.
+var CODE_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function newCode() {
+  var r = rand(25), s = '';
+  for (var i = 0; i < 25; i++) s += CODE_CHARS[r[i] & 31] + (i % 5 === 4 && i < 24 ? '-' : '');
+  return s;
+}
+function normCode(c) { return String(c || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, ''); }
+
+// Passkeys. Each one gets its own random user id, so adding another never replaces an existing one.
+function pkCreate(prfSalt) {
+  return navigator.credentials.create({ publicKey: {
+    rp: { name: 'Mealbook' },
+    user: { id: rand(16), name: 'Mealbook', displayName: 'Mealbook on ' + deviceLabel() },
+    challenge: rand(32),
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+    attestation: 'none', timeout: 120000,
+    extensions: { prf: { eval: { first: prfSalt } } }
+  } }).then(function (cred) {
+    var ext = (cred.getClientExtensionResults && cred.getClientExtensionResults()) || {}, prf = ext.prf || {};
+    if (prf.results && prf.results.first) return { id: b64(cred.rawId), secret: new Uint8Array(prf.results.first) };
+    if (prf.enabled === false) throw new Error('noprf');
+    return { id: b64(cred.rawId), secret: null }; // some browsers only hand over the secret when signing in
+  });
+}
+function pkGet(ids, prfSalt) {
+  return navigator.credentials.get({ publicKey: {
+    challenge: rand(32), timeout: 120000, userVerification: 'required',
+    allowCredentials: ids.map(function (id) { return { type: 'public-key', id: unb64(id) }; }),
+    extensions: { prf: { eval: { first: prfSalt } } }
+  } }).then(function (cred) {
+    var ext = (cred.getClientExtensionResults && cred.getClientExtensionResults()) || {};
+    if (!ext.prf || !ext.prf.results || !ext.prf.results.first) throw new Error('noprf');
+    return { id: b64(cred.rawId), secret: new Uint8Array(ext.prf.results.first) };
+  });
+}
+function pkErr(e) {
+  var n = e && ({ noprf: 1, badcode: 1, unknownkey: 1 }[e.message] ? e.message : e.name);
+  if (n === 'noprf') return 'This browser can make passkeys but can’t use them to encrypt data. On iPhone this needs iOS 18 or later; on Android, current Chrome. You can still unlock with your recovery code.';
+  if (n === 'NotAllowedError') return bio() + ' was cancelled or didn’t match. Try again.';
+  if (n === 'SecurityError') return 'Passkeys only work on the real site address (https), not from a file.';
+  if (n === 'InvalidStateError') return 'This device already has a Mealbook passkey for this data.';
+  if (n === 'badcode') return 'That recovery code didn’t work. Check it and try again.';
+  if (n === 'unknownkey') return 'That passkey isn’t one of the passkeys for this data. Use your recovery code.';
+  return (e && e.message) || 'Something went wrong.';
+}
+
+// Get the data key out of a vault, with a passkey or with the recovery code.
+function dekFromPasskey(v) {
+  var ids = v.keys.filter(isPk).map(function (k) { return k.id; });
+  return pkGet(ids, unb64(v.prfSalt)).then(function (r) {
+    var k = v.keys.filter(function (x) { return isPk(x) && x.id === r.id; })[0];
+    if (!k) throw new Error('unknownkey');
+    return prfKek(r.secret).then(function (kek) { return unseal(kek, k.box); });
+  });
+}
+function dekFromCode(v, code) {
+  var k = v.keys.filter(function (x) { return x.kind === 'code'; })[0];
+  if (!k || !normCode(code)) return Promise.reject(new Error('badcode'));
+  return codeKek(code, unb64(k.salt), k.iter).then(function (kek) { return unseal(kek, k.box); })
+    .catch(function () { throw new Error('badcode'); });
+}
+function passkeyEntry(id, secret, dekRaw) {
+  return prfKek(secret).then(function (kek) { return seal(kek, dekRaw); }).then(function (box) {
+    return { kind: 'passkey', id: id, label: deviceLabel() + ', added ' + fmtDate(todayISO()), added: todayISO(), box: box };
+  });
+}
+function codeEntry(code, dekRaw) {
+  var salt = rand(16);
+  return codeKek(code, salt, CODE_ITER).then(function (kek) { return seal(kek, dekRaw); }).then(function (box) {
+    return { kind: 'code', salt: b64(salt), iter: CODE_ITER, added: todayISO(), box: box };
+  });
+}
+
+function writeVault() { if (!writeJSON(VKEY, lock.vault)) toast('This browser is not letting the page save. Export a backup.'); }
+function sealToken() {
+  if (!lock.token) { writeJSON(TKEY, null); return Promise.resolve(); }
+  return seal(lock.dek, te.encode(lock.token)).then(function (box) { writeJSON(TKEY, box); });
+}
+// Encrypt and store the current state. Saves run one after another so an older one never overwrites a newer one.
+function vaultSave() {
+  var snapshot = te.encode(JSON.stringify(state)), key = lock.dek;
+  saving = saving.then(function () { return seal(key, snapshot); }).then(function (box) {
+    if (!lock.vault) return;
+    lock.vault.data = box; lock.vault.saved = new Date().toISOString(); lock.vault.device = deviceLabel();
+    writeVault(); markDirty(); updateStatus();
+  }).catch(function () { toast('Could not encrypt and save. Export a backup.'); });
+  return saving;
+}
+// Called once the data key is known: decrypt everything and open the app.
+function useKey(raw, v) {
+  return aesKey(raw).then(function (key) {
+    return unseal(key, v.data).then(function (pt) {
+      lock.dekRaw = raw; lock.dek = key; lock.vault = v;
+      state = Object.assign(emptyState(), JSON.parse(td.decode(pt)));
+      var tb = readJSON(TKEY);
+      return tb ? unseal(key, tb).then(function (t) { lock.token = td.decode(t); }, function () { lock.token = null; }) : null;
+    });
+  }).then(function () { lock.locked = false; lock.err = ''; lock.busy = ''; });
+}
+function lockNow() {
+  var pending = cfg().dirty && lock.token ? Promise.race([syncNow(), new Promise(function (r) { setTimeout(r, 3000); })]) : null;
+  return saving.then(function () { return pending; }).then(function () {
+    lock.dek = null; lock.dekRaw = null; lock.token = null; lock.usedCode = false; lock.setup = null; lock.joining = null; lock.codeOpen = false;
+    state = emptyState(); lock.locked = true; sync.conflict = null; clearTimeout(sync.timer);
+    ui.tab = 'plan'; render(); window.scrollTo(0, 0);
+  });
+}
+
+/* ---------- Sync: the encrypted vault, saved as one file in a private GitHub repo ---------- */
+var sync = { busy: null, again: false, timer: null, conflict: null, lastPull: 0, tries: 0 };
+function ghFetch(method, path, body) {
+  var hd = { Authorization: 'Bearer ' + lock.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (body) hd['Content-Type'] = 'application/json';
+  return fetch('https://api.github.com' + path, { method: method, headers: hd, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
+    .catch(function () { throw new Error('Could not reach GitHub. Mealbook will try again when you are back online.'); });
+}
+function ghErr(res, what) {
+  var m = res.status === 401 ? 'GitHub did not accept the token. It may have expired. Make a new one and connect again.'
+    : res.status === 403 ? 'The token is not allowed to ' + what + '. Give it “Contents: Read and write” access to this repo.'
+    : res.status === 404 ? 'Repo not found. Check the name, and that the token was given access to it.'
+    : 'GitHub returned an error (' + res.status + '). Try again later.';
+  var e = new Error(m); e.status = res.status; return e;
+}
+function fileUrl(c) { return '/repos/' + c.repo + '/contents/' + c.path; }
+function ghRead(c) {
+  return ghFetch('GET', fileUrl(c)).then(function (res) {
+    if (res.status === 404) {
+      return ghFetch('GET', '/repos/' + c.repo).then(function (r2) {
+        if (!r2.ok) throw ghErr(r2, 'read this repo');
+        return r2.json().then(function (info) { return { missing: true, isPrivate: !!info.private }; });
+      });
+    }
+    if (!res.ok) throw ghErr(res, 'read this repo');
+    return res.json().then(function (j) {
+      var v; try { v = JSON.parse(td.decode(unb64(String(j.content || '').replace(/\s/g, '')))); } catch (e) { v = null; }
+      if (!v || v.format !== 'mealbook-vault') throw new Error(c.path + ' in ' + c.repo + ' is not Mealbook data.');
+      return { sha: j.sha, vault: v };
+    });
+  });
+}
+function ghWrite(c, v, sha) {
+  var body = { message: 'Update from ' + deviceLabel(), content: b64(te.encode(JSON.stringify(v))) };
+  if (sha) body.sha = sha;
+  return ghFetch('PUT', fileUrl(c), body).then(function (res) {
+    if (res.status === 409 || res.status === 422) { var e = new Error('changed'); e.conflict = true; throw e; }
+    if (!res.ok) throw ghErr(res, 'save to this repo');
+    return res.json().then(function (j) { return j.content.sha; });
+  });
+}
+function syncReady() { var c = cfg(); return !!(c.repo && lock.token && lock.dek && !lock.locked); }
+function markDirty() {
+  var c = cfg(); if (!c.repo) return;
+  if (!c.dirty) { c.dirty = true; setCfg(c); }
+  clearTimeout(sync.timer); sync.timer = setTimeout(syncNow, 4000);
+}
+function push(sha) {
+  var v = lock.vault, stamp = v.data.ct;
+  return ghWrite(cfg(), v, sha).then(function (newSha) {
+    var c = cfg(); c.sha = newSha; if (lock.vault && lock.vault.data.ct === stamp) c.dirty = false; setCfg(c);
+  });
+}
+function mergeKeys(main, other) {
+  var have = {}; main.forEach(function (k) { if (isPk(k)) have[k.id] = 1; });
+  return main.concat(other.filter(function (k) { return isPk(k) && !have[k.id]; }));
+}
+// Take the other device's version. Passkeys added on this device are kept.
+function adopt(r) {
+  return unseal(lock.dek, r.vault.data).then(function (pt) {
+    var mine = lock.vault.keys, merged = mergeKeys(r.vault.keys, mine), extra = merged.length > r.vault.keys.length;
+    r.vault.keys = merged;
+    state = Object.assign(emptyState(), JSON.parse(td.decode(pt)));
+    lock.vault = r.vault; writeVault();
+    var c = cfg(); c.sha = r.sha; c.dirty = extra; setCfg(c);
+    sync.conflict = null; render();
+    toast('Updated with changes from ' + (r.vault.device || 'another device'));
+    if (extra) sync.again = true;
+  });
+}
+function sameKey(r) { return unseal(lock.dek, r.vault.data).then(function () { return true; }, function () { return false; }); }
+function syncNow() {
+  if (!syncReady()) return Promise.resolve();
+  if (sync.busy) { sync.again = true; return sync.busy; }
+  updateStatus('Syncing…');
+  sync.busy = saving.then(function () { return ghRead(cfg()); }).then(function (r) {
+    var c = cfg(); sync.lastPull = Date.now();
+    if (r.missing) return push(null);
+    if (r.sha === c.sha) return c.dirty ? push(r.sha) : null;
+    if (r.vault.data.ct === lock.vault.data.ct) { c.sha = r.sha; c.dirty = false; setCfg(c); return null; }
+    return sameKey(r).then(function (ok) {
+      if (!ok) throw new Error('The synced data in ' + c.repo + ' was locked with a different key. Stop syncing on this device, then connect again to unlock it.');
+      if (!cfg().dirty) return adopt(r);
+      sync.conflict = r; render(); return null;
+    });
+  }).then(function () {
+    var c = cfg(); c.lastError = ''; if (!sync.conflict) c.syncedAt = new Date().toISOString(); setCfg(c); sync.tries = 0;
+  }, function (e) {
+    if (e.conflict && sync.tries++ < 2) { sync.again = true; return; }
+    var c = cfg(); c.lastError = e.message; setCfg(c);
+  }).then(function () {
+    sync.busy = null; updateStatus(); if (ui.tab === 'settings' && !lock.setup && !lock.joining) render();
+    if (sync.again) { sync.again = false; return syncNow(); }
+  });
+  return sync.busy;
+}
+function resolveConflict(keepMine) {
+  var r = sync.conflict; if (!r) return;
+  sync.conflict = null;
+  if (keepMine) {
+    lock.vault.keys = mergeKeys(lock.vault.keys, r.vault.keys); writeVault();
+    push(r.sha).then(function () { var c = cfg(); c.syncedAt = new Date().toISOString(); c.lastError = ''; setCfg(c); toast('Kept this device’s version'); },
+      function (e) { var c = cfg(); c.lastError = e.message; setCfg(c); }).then(function () { updateStatus(); render(); });
+    render();
+  } else {
+    adopt(r).then(function () { var c = cfg(); c.syncedAt = new Date().toISOString(); setCfg(c); updateStatus(); if (sync.again) { sync.again = false; syncNow(); } });
+  }
+}
+function agoText(iso) {
+  if (!iso) return '';
+  var s = Math.round((Date.now() - new Date(iso)) / 1000);
+  return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : fmtDate(iso.slice(0, 10));
+}
+function updateStatus(now) {
+  var el = document.getElementById('savestate'); if (!el) return;
+  if (!lock.vault) { el.textContent = storageOK ? 'Saved in this browser. Export a backup now and then.' : 'This browser is not letting the page save. Export a backup before you close it.'; return; }
+  var c = cfg(), t = 'Encrypted on this device.';
+  if (c.repo && lock.token) t += now ? ' ' + now : c.lastError ? ' Sync problem: see Settings.' : c.syncedAt ? ' Synced ' + agoText(c.syncedAt) + (c.dirty ? ', changes waiting.' : '.') : '';
+  el.textContent = t;
+}
+
+/* ---------- Lock, settings and setup screens ---------- */
+function viewLock() {
+  var pks = lock.vault.keys.filter(isPk), showPk = pks.length && canPasskey();
+  return '<section class="lockscreen"><div class="card lockcard">' +
+    '<div class="lockicon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>' +
+    '<h1>Mealbook is locked</h1><p class="muted">Your plans, recipes and pantry are encrypted on this device.</p>' +
+    (showPk ? '<button class="btn primary big" data-act="unlock-pk">Unlock with ' + bio() + '</button>' : '') +
+    (lock.err ? '<p class="err" role="alert">' + esc(lock.err) + '</p>' : '') +
+    (lock.busy ? '<p class="muted" role="status">' + esc(lock.busy) + '</p>' : '') +
+    '<details' + (showPk && !lock.codeOpen ? '' : ' open') + '><summary>Use your recovery code</summary>' + codeForm('unlock-code', 'Unlock') + '</details>' +
+    '</div></section>';
+}
+function codeForm(form, label) {
+  return '<form class="codeform" data-form="' + form + '"><label class="sr" for="' + form + '-in">Recovery code</label>' +
+    '<input type="text" id="' + form + '-in" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX">' +
+    '<button class="btn ink" type="submit">' + label + '</button></form>';
+}
+function viewSettings() {
+  var h = '<section class="weekbar"><p class="eyebrow">Settings</p><h1>' + bio() + ' and sync</h1></section><div class="settings stack">';
+  if (lock.setup) return h + (lock.setup.step === 'confirm' ? viewConfirm() : viewCode()) + '</div>';
+  if (lock.joining) return h + viewJoin() + '</div>';
+  var on = !!lock.vault, c = cfg(), connected = !!(c.repo && lock.token);
+  if (lock.err) h += '<p class="err" role="alert">' + esc(lock.err) + '</p>';
+  if (lock.busy) h += '<p class="muted" role="status">' + esc(lock.busy) + '</p>';
+  h += '<div class="card form"><h2>' + bio() + ' lock</h2>';
+  if (!on) {
+    h += '<p>Lock Mealbook with ' + bio() + ' and encrypt everything it saves on this device. You also get a recovery code that can unlock it if ' + bio() + ' can’t.</p>';
+    h += canPasskey() ? '<button class="btn primary" data-act="lock-start">Turn on ' + bio() + ' lock</button>'
+      : '<p class="err">This browser doesn’t support passkeys, so the lock isn’t available here.</p>';
+  } else {
+    var pks = lock.vault.keys.filter(isPk);
+    h += '<p><span class="pill okpill">On</span> Your data on this device is encrypted.</p>' +
+      '<p class="muted small">Can unlock it: ' + esc(pks.map(function (k) { return 'passkey on ' + k.label; }).concat('your recovery code').join('; ')) + '.</p>' +
+      '<div class="row"><button class="btn ink" data-act="lock-now">Lock now</button>' +
+      (canPasskey() ? '<button class="btn" data-act="add-passkey">Add ' + bio() + ' on this device</button>' : '') +
+      '<button class="btn" data-act="new-code">Make a new recovery code</button></div>' +
+      '<label class="f" for="autolock">Lock again after Mealbook is in the background for</label>' +
+      '<select id="autolock" data-change="autolock">' + [1, 5, 15, 60].map(function (m) { return '<option value="' + m + '"' + (prefs().autoLock === m ? ' selected' : '') + '>' + m + (m === 1 ? ' minute' : ' minutes') + '</option>'; }).join('') + '</select>' +
+      '<div style="margin-top:16px"><button class="btn quiet" data-act="lock-off">Turn off the lock</button></div>';
+  }
+  h += '</div><div class="card"><h2>Sync with GitHub</h2>';
+  if (connected) {
+    h += '<p>Syncing with <strong>' + esc(c.repo) + '</strong>. Only encrypted data is stored there.</p>' +
+      (c.lastError ? '<p class="err" role="alert">' + esc(c.lastError) + '</p>' : '') +
+      '<p class="muted small">' + (sync.busy ? 'Syncing now…' : c.syncedAt ? 'Last synced ' + agoText(c.syncedAt) + (c.dirty ? '. Some changes are waiting to upload.' : '.') : 'Not synced yet.') + '</p>' +
+      '<div class="row"><button class="btn ink" data-act="sync-now">Sync now</button><button class="btn quiet" data-act="sync-off">Stop syncing on this device</button></div>';
+  } else {
+    h += on ? '<p>Keep an encrypted copy in a private GitHub repo, so your phone and computer share the same plans. Each change is saved as a commit, so GitHub keeps the history.</p>'
+      : '<p><strong>Already using Mealbook on another device?</strong> Connect to your sync repo to unlock your data here. To start syncing from this device instead, turn on the ' + bio() + ' lock first.</p>';
+    h += '<form data-form="sync-connect" class="form">' +
+      '<label class="f" for="sync-repo">Repo</label><input type="text" id="sync-repo" name="repo" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="your-name/mealbook-data" value="' + esc(c.repo || '') + '">' +
+      '<label class="f" for="sync-token">GitHub token</label><input type="password" id="sync-token" name="token" autocomplete="off" spellcheck="false" placeholder="github_pat_…">' +
+      '<p class="muted small">Use a fine-grained token with access to only this repo and “Contents: Read and write”. ' + (on ? 'It is stored encrypted on this device.' : '') + ' Setup steps are in the README.</p>' +
+      '<button class="btn primary" type="submit">Connect</button></form>';
+  }
+  return h + '</div></div>';
+}
+function viewCode() {
+  var s = lock.setup, isNew = s.step === 'newcode';
+  return '<div class="card"><h2>Save your recovery code</h2>' +
+    '<p>If ' + bio() + ' can’t unlock Mealbook, for example on a new device without your passkeys, this code can. Without the code or a passkey, your data can’t be recovered.</p>' +
+    '<div class="codebox" id="codebox" aria-label="' + esc(s.code) + '">' + s.code.split('-').map(function (g, i, a) { return '<span>' + esc(g) + (i < a.length - 1 ? '-' : '') + '</span>'; }).join('<wbr>') + '</div>' +
+    '<div class="row" style="margin:12px 0"><button class="btn" data-act="copy-code">Copy</button><button class="btn" data-act="dl-code">Download as a file</button></div>' +
+    '<label class="check"><input type="checkbox" id="saved-ok"> I saved this code somewhere safe, like my password manager.</label>' +
+    (lock.err ? '<p class="err" role="alert">' + esc(lock.err) + '</p>' : '') +
+    (lock.busy ? '<p class="muted" role="status">' + esc(lock.busy) + '</p>' : '') +
+    '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="' + (isNew ? 'code-finish' : 'lock-finish') + '">' + (isNew ? 'Use this new code' : 'Turn on the lock') + '</button>' +
+    '<button class="btn quiet" data-act="setup-cancel">Cancel</button></div>' +
+    (isNew ? '<p class="muted small">Your old code stops working once you use this one.</p>' : '') + '</div>';
+}
+function viewConfirm() {
+  return '<div class="card"><h2>One more step</h2><p>Your passkey is saved. Confirm with ' + bio() + ' once more so Mealbook can use it to encrypt your data.</p>' +
+    (lock.err ? '<p class="err" role="alert">' + esc(lock.err) + '</p>' : '') +
+    (lock.busy ? '<p class="muted" role="status">' + esc(lock.busy) + '</p>' : '') +
+    '<div class="row"><button class="btn primary" data-act="pk-confirm">Confirm with ' + bio() + '</button><button class="btn quiet" data-act="setup-cancel">Cancel</button></div></div>';
+}
+function viewJoin() {
+  var j = lock.joining, v = j.r.vault, pk = v.keys.some(isPk) && canPasskey();
+  return '<div class="card"><h2>Unlock your synced data</h2>' +
+    '<p>Found Mealbook data in <strong>' + esc(j.c.repo) + '</strong>, last saved' + (v.device ? ' on ' + esc(v.device) : '') + ' ' + esc(agoText(v.saved)) + '. Unlock it to use it on this device.' +
+    (lock.vault || !state.sample ? ' It replaces what is on this device now.' : '') + '</p>' +
+    (pk ? '<button class="btn primary" data-act="join-pk">Unlock with ' + bio() + '</button><p class="muted small">Works if your passkey syncs to this device, for example through iCloud Keychain.</p>' : '') +
+    (lock.err ? '<p class="err" role="alert">' + esc(lock.err) + '</p>' : '') +
+    (lock.busy ? '<p class="muted" role="status">' + esc(lock.busy) + '</p>' : '') +
+    '<h3>Or use your recovery code</h3>' + codeForm('join-code', 'Unlock') +
+    '<div style="margin-top:12px"><button class="btn quiet" data-act="join-cancel">Cancel</button></div></div>';
+}
+function lockBanner() {
+  if (sync.conflict) {
+    var v = sync.conflict.vault;
+    return '<div class="banner warn"><p><strong>Mealbook changed on ' + esc(v.device || 'another device') + ' too</strong> (' + esc(agoText(v.saved)) + '). Which version do you want to keep?</p>' +
+      '<button class="btn ink" data-act="keep-mine">This device’s</button><button class="btn" data-act="keep-theirs">The ' + esc(v.device || 'other device') + '’s</button></div>';
+  }
+  if (lock.usedCode && canPasskey() && !lock.setup) {
+    return '<div class="banner"><p>You unlocked with your recovery code. Add ' + bio() + ' on this device so you don’t need the code next time.</p>' +
+      '<button class="btn ink" data-act="add-passkey">Add ' + bio() + '</button><button class="btn quiet" data-act="dismiss-code-tip">Not now</button></div>';
+  }
+  return '';
+}
+function fail(e) { lock.busy = ''; lock.err = pkErr(e); render(); }
+function work(msg) { lock.busy = msg; lock.err = ''; render(); }
+
+var LOCK_ACTS = {
+  'unlock-pk': function () {
+    var v = lock.vault; work('Waiting for ' + bio() + '…');
+    dekFromPasskey(v).then(function (raw) { return useKey(raw, v); }).then(afterUnlock, fail);
+  },
+  'lock-start': function () {
+    var salt = rand(32); work('Waiting for ' + bio() + '…');
+    pkCreate(salt).then(function (r) {
+      // Some browsers (Safari) only hand over the secret on sign-in, which needs its own tap.
+      lock.setup = r.secret ? { step: 'code', salt: salt, id: r.id, secret: r.secret, dekRaw: rand(32), code: newCode() }
+        : { step: 'confirm', purpose: 'setup', salt: salt, id: r.id };
+      lock.busy = ''; render(); window.scrollTo(0, 0);
+    }, fail);
+  },
+  'lock-finish': function () {
+    if (!savedTicked()) return;
+    var s = lock.setup; work('Encrypting…');
+    var entries;
+    Promise.all([passkeyEntry(s.id, s.secret, s.dekRaw), codeEntry(s.code, s.dekRaw)]).then(function (e) { entries = e; return aesKey(s.dekRaw); }).then(function (key) {
+      return seal(key, te.encode(JSON.stringify(state))).then(function (box) {
+        lock.vault = { format: 'mealbook-vault', v: 1, prfSalt: b64(s.salt), keys: entries, data: box, saved: new Date().toISOString(), device: deviceLabel() };
+        lock.dek = key; lock.dekRaw = s.dekRaw; writeVault();
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        lock.setup = null; lock.busy = ''; render(); updateStatus(); toast(bio() + ' lock is on');
+      });
+    }).catch(fail);
+  },
+  'setup-cancel': function () { lock.setup = null; lock.err = ''; lock.busy = ''; render(); },
+  'copy-code': function () {
+    var c = lock.setup && lock.setup.code;
+    try { navigator.clipboard.writeText(c).then(function () { toast('Recovery code copied'); }, function () { toast('Copy failed. Select the code and copy it.'); }); } catch (e) { toast('Copy failed. Select the code and copy it.'); }
+  },
+  'dl-code': function () {
+    var text = 'Mealbook recovery code\n\n' + lock.setup.code + '\n\nUse it to unlock Mealbook (' + location.href + ') if ' + bio() + ' cannot.\nMade ' + todayISO() + '.\n';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'mealbook-recovery-code.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+  },
+  'lock-now': function () { lockNow(); },
+  'add-passkey': function () {
+    var v = lock.vault, salt = unb64(v.prfSalt); work('Waiting for ' + bio() + '…');
+    pkCreate(salt).then(function (r) {
+      if (r.secret) return addPasskeyEntry(r);
+      lock.setup = { step: 'confirm', purpose: 'add', salt: salt, id: r.id }; lock.busy = ''; ui.tab = 'settings'; render(); window.scrollTo(0, 0);
+    }).catch(fail);
+  },
+  'pk-confirm': function () {
+    var s = lock.setup; work('Waiting for ' + bio() + '…');
+    pkGet([s.id], s.salt).then(function (r) {
+      if (s.purpose === 'add') { lock.setup = null; return addPasskeyEntry(r); }
+      lock.setup = { step: 'code', salt: s.salt, id: r.id, secret: r.secret, dekRaw: rand(32), code: newCode() };
+      lock.busy = ''; render();
+    }).catch(fail);
+  },
+  'new-code': function () { lock.setup = { step: 'newcode', code: newCode() }; lock.err = ''; render(); window.scrollTo(0, 0); },
+  'code-finish': function () {
+    if (!savedTicked()) return;
+    work('Encrypting…');
+    codeEntry(lock.setup.code, lock.dekRaw).then(function (entry) {
+      lock.vault.keys = lock.vault.keys.filter(isPk).concat(entry);
+      writeVault(); markDirty(); lock.setup = null; lock.busy = ''; render(); toast('New recovery code saved. The old one no longer works.');
+    }, fail);
+  },
+  'lock-off': function () {
+    if (cfg().repo) { toast('Stop syncing on this device first'); return; }
+    if (!ask('Turn off the lock? Your data will be stored on this device without encryption.')) return;
+    saving.then(function () {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('Could not save. Lock left on.'); return; }
+      writeJSON(VKEY, null); writeJSON(TKEY, null);
+      lock.vault = null; lock.dek = null; lock.dekRaw = null; lock.token = null;
+      render(); updateStatus(); toast('Lock turned off');
+    });
+  },
+  'sync-now': function () { syncNow().then(function () { render(); }); },
+  'sync-off': function () {
+    if (!ask('Stop syncing on this device? Your data stays here, and the copy on GitHub is left as it is.')) return;
+    lock.token = null; writeJSON(TKEY, null); writeJSON(SKEY, null); clearTimeout(sync.timer); sync.conflict = null;
+    render(); updateStatus(); toast('Sync stopped on this device');
+  },
+  'keep-mine': function () { resolveConflict(true); },
+  'keep-theirs': function () { resolveConflict(false); },
+  'dismiss-code-tip': function () { lock.usedCode = false; render(); },
+  'join-pk': function () {
+    var j = lock.joining; work('Waiting for ' + bio() + '…');
+    dekFromPasskey(j.r.vault).then(function (raw) { return finishJoin(raw, false); }).catch(fail);
+  },
+  'join-cancel': function () { lock.joining = null; lock.err = ''; lock.busy = ''; if (!lock.vault) lock.token = null; render(); }
+};
+function addPasskeyEntry(r) {
+  var v = lock.vault;
+  return passkeyEntry(r.id, r.secret, lock.dekRaw).then(function (entry) {
+    v.keys = v.keys.filter(function (k) { return !(isPk(k) && k.id === entry.id); }).concat(entry);
+    writeVault(); markDirty(); lock.usedCode = false; lock.busy = ''; render(); toast(bio() + ' added on this device');
+  });
+}
+function savedTicked() {
+  var cb = document.getElementById('saved-ok');
+  if (!cb || !cb.checked) { lock.err = 'Tick the box once you have saved the code.'; render(); return false; }
+  return true;
+}
+function afterUnlock() {
+  render(); updateStatus();
+  if (cfg().repo && lock.token) syncNow();
+}
+function finishJoin(raw, viaCode) {
+  var j = lock.joining, token = lock.token;
+  return useKey(raw, j.r.vault).then(function () {
+    writeVault(); try { localStorage.removeItem(KEY); } catch (e) {}
+    lock.token = token;
+    var c = j.c; c.sha = j.r.sha; c.dirty = false; c.syncedAt = new Date().toISOString(); c.lastError = ''; setCfg(c);
+    return sealToken();
+  }).then(function () {
+    lock.joining = null; lock.usedCode = viaCode; ui.tab = 'plan';
+    render(); updateStatus(); window.scrollTo(0, 0); toast('Unlocked. This device now syncs with ' + j.c.repo);
+  });
+}
+var LOCK_FORMS = {
+  'unlock-code': function (f) {
+    var v = lock.vault, code = f.code.value; lock.codeOpen = true; work('Checking the code…');
+    dekFromCode(v, code).then(function (raw) { return useKey(raw, v); }).then(function () { lock.usedCode = true; afterUnlock(); }, fail);
+  },
+  'join-code': function (f) {
+    var code = f.code.value; work('Checking the code…');
+    dekFromCode(lock.joining.r.vault, code).then(function (raw) { return finishJoin(raw, true); }).catch(fail);
+  },
+  'sync-connect': function (f) {
+    var repo = f.repo.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, ''), token = f.token.value.trim();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { lock.err = 'Enter the repo as owner/name, like your-name/mealbook-data.'; render(); return; }
+    if (!token) { lock.err = 'Paste your GitHub token.'; render(); return; }
+    var c = { repo: repo, path: 'mealbook.vault.json', sha: '', dirty: false, syncedAt: '', lastError: '' };
+    lock.token = token; work('Checking ' + repo + '…');
+    ghRead(c).then(function (r) {
+      if (r.missing) {
+        if (!lock.vault) throw new Error('There is no Mealbook data in ' + repo + ' yet. Turn on the ' + bio() + ' lock on this device first, then connect to start syncing.');
+        c.dirty = true; setCfg(c);
+        return sealToken().then(syncNow).then(function () {
+          lock.busy = ''; render(); toast(r.isPrivate ? 'Connected. Your encrypted data is now in ' + repo : 'Connected. Note: ' + repo + ' is public. Your data is encrypted, but a private repo is safer.');
+        });
+      }
+      var same = lock.vault && lock.dek ? sameKey(r) : Promise.resolve(false);
+      return same.then(function (ok) {
+        if (ok) { c.dirty = true; setCfg(c); return sealToken().then(syncNow).then(function () { lock.busy = ''; render(); toast('Connected to ' + repo); }); }
+        lock.joining = { r: r, c: c }; lock.busy = ''; render(); window.scrollTo(0, 0);
+      });
+    }).catch(function (e) { if (!cfg().repo) lock.token = null; fail(e); });
+  }
+};
+var LOCK_CHANGES = {
+  autolock: function (el) { var p = prefs(); p.autoLock = +el.value || 5; writeJSON(PKEY, p); toast('Saved'); }
+};
+Object.keys(LOCK_ACTS).forEach(function (k) { ACTS[k] = LOCK_ACTS[k]; });
+Object.keys(LOCK_FORMS).forEach(function (k) { FORMS[k] = LOCK_FORMS[k]; });
+Object.keys(LOCK_CHANGES).forEach(function (k) { CHANGES[k] = LOCK_CHANGES[k]; });
+VIEWS.settings = viewSettings;
+
+// Lock again after time in the background; push waiting changes when leaving; pull when coming back.
+document.addEventListener('visibilitychange', function () {
+  if (!lock.vault || lock.locked) return;
+  if (document.visibilityState === 'hidden') { lock.hiddenAt = Date.now(); if (cfg().dirty) syncNow(); return; }
+  var away = lock.hiddenAt ? Date.now() - lock.hiddenAt : 0; lock.hiddenAt = 0;
+  if (away > prefs().autoLock * 60000) lockNow();
+  else if (Date.now() - sync.lastPull > 30000) syncNow();
 });
 
 var swipe = null;
@@ -1032,9 +1611,15 @@ function sampleState() {
   return s;
 }
 
-state = load();
-if (!state || !Array.isArray(state.recipes)) state = sampleState();
-render(); save();
+lock.vault = readJSON(VKEY);
+if (lock.vault && lock.vault.format === 'mealbook-vault') {
+  state = emptyState(); lock.locked = true; render(); updateStatus();
+} else {
+  lock.vault = null;
+  state = load();
+  if (!state || !Array.isArray(state.recipes)) state = sampleState();
+  render(); save();
+}
 })();
 </script>
 </body>

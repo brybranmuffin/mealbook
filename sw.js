@@ -2,7 +2,7 @@
 // Pages: try the network first so updates show up straight away. With no
 // signal (or after 3 seconds of waiting) the saved copy opens instead.
 // Icons and the manifest: use the saved copy, refresh it in the background.
-var CACHE = 'mealbook-v2';
+var CACHE = 'mealbook-v3';
 var FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
