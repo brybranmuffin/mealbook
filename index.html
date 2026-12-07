@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f9fb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mealbook">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="vecna:kind" content="dashboard">
 <title>Mealbook: weekly meal planner</title>
 <style>/* Warm: Friendly and clear: clean neutrals, generous radii, a confident green accent. */
@@ -38,6 +46,7 @@
   .brand small { color: var(--muted); font-family: var(--font-body); font-size: 15px; font-weight: 400; margin-left: 8px; }
   nav.tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px; flex-wrap: wrap; }
   nav.tabs button { border: 0; background: transparent; padding: 8px 16px; border-radius: 999px; cursor: pointer; color: var(--muted); font-weight: 500; min-height: 40px; }
+  nav.tabs .ico { display: none; }
   nav.tabs button[aria-selected="true"] { background: var(--fg); color: var(--surface); }
   .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
   .muted { color: var(--muted); }
@@ -60,10 +69,8 @@
   .banner { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 24px; }
   .banner p { margin: 0; flex: 1 1 320px; }
   .weekbar { margin-bottom: 20px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 20px; overflow: hidden; }
   .kpis .tile { background: var(--surface); padding: 16px 20px; }
-  .kpis .tile:first-child { border-radius: var(--radius) 0 0 var(--radius); }
-  .kpis .tile:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
   .kpis .label { color: var(--muted); font-size: 12px; margin: 0 0 4px; letter-spacing: 0.06em; text-transform: uppercase; }
   .kpis .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 0; white-space: nowrap; }
   .kpis .value small { font-size: 15px; font-weight: 400; color: var(--muted); }
@@ -84,11 +91,13 @@
   .meal .x { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 19px; line-height: 1; padding: 4px 6px; min-height: 32px; }
   .meal .x:hover { color: var(--fg); }
   select.add { width: 100%; min-height: 34px; padding: 4px 8px; color: var(--muted); background: transparent; border-style: dashed; }
+  .daystrip { display: none; }
   .sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; }
   .notes { margin-top: 16px; }
   /* Two-column layouts */
   .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
   .split.lib { grid-template-columns: 300px minmax(0, 1fr); }
+  .split.lib > .card { scroll-margin-top: 12px; }
   /* Shopping list */
   .srow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
   .srow:last-child { border-bottom: 0; }
@@ -139,7 +148,7 @@
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--surface); padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.on { opacity: 1; }
   .copytext { margin-top: 12px; min-height: 160px; font-family: var(--font-mono); font-size: 12px; }
-  @media (max-width: 860px) {
+  @media screen and (max-width: 860px) {
     .wrap { padding: 16px 16px 40px; }
     .split, .split.lib { grid-template-columns: 1fr; }
     .plan { grid-template-columns: 1fr; }
@@ -150,7 +159,84 @@
     .dayc strong { display: inline; }
     .addrow, .grid3 { grid-template-columns: 1fr; }
     .week { grid-template-columns: 1fr; gap: 8px; }
-    .kpis .tile, .kpis .tile:first-child, .kpis .tile:last-child { border-radius: 0; }
+
+    /* Phone: tabs become a bottom bar */
+    body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+    .top { margin-bottom: 16px; }
+    .brand small { display: none; }
+    nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; flex-wrap: nowrap; gap: 0; border-radius: 0; border: 0; border-top: 1px solid var(--border); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(14, 23, 30, 0.06); }
+    nav.tabs button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 4px 2px; border-radius: 12px; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+    nav.tabs .ico { display: block; line-height: 0; }
+    #toast { bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); text-align: center; }
+    /* Phone: compact summary numbers, two per row */
+    .kpis { grid-template-columns: 1fr 1fr; margin-bottom: 16px; }
+    .kpis .tile { padding: 10px 14px; }
+    .kpis .label { font-size: 11px; margin-bottom: 2px; }
+    .kpis .value { font-size: 19px; }
+    .kpis .value small { font-size: 13px; }
+    h1 { font-size: 26px; }
+    .weekbar { gap: 12px; }
+    /* Phone: one day at a time */
+    .daystrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 12px; }
+    .daystrip button { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; min-height: 56px; padding: 4px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.15; }
+    .daystrip button b { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .daystrip button span { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .daystrip button i { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+    .daystrip button i.on { background: var(--accent); }
+    .daystrip button.today { border-color: var(--accent); }
+    .daystrip button.today b { color: var(--accent); }
+    .daystrip button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+    .daystrip button[aria-pressed="true"] b { color: var(--surface); }
+    .daystrip button[aria-pressed="true"] i.on { background: var(--surface); }
+    .plan > [data-d] { display: none; }
+    .plan .dayc { padding: 14px 16px 6px; border-top: 0; }
+    .plan .cell { padding: 0 16px 12px; }
+    .plan .dayc.today, .plan .cell.today { background: transparent; }
+    .plan[data-sel="0"] > [data-d="0"] { display: block; }
+    .plan[data-sel="0"] > .dayc[data-d="0"] { display: flex; }
+    .plan[data-sel="1"] > [data-d="1"] { display: block; }
+    .plan[data-sel="1"] > .dayc[data-d="1"] { display: flex; }
+    .plan[data-sel="2"] > [data-d="2"] { display: block; }
+    .plan[data-sel="2"] > .dayc[data-d="2"] { display: flex; }
+    .plan[data-sel="3"] > [data-d="3"] { display: block; }
+    .plan[data-sel="3"] > .dayc[data-d="3"] { display: flex; }
+    .plan[data-sel="4"] > [data-d="4"] { display: block; }
+    .plan[data-sel="4"] > .dayc[data-d="4"] { display: flex; }
+    .plan[data-sel="5"] > [data-d="5"] { display: block; }
+    .plan[data-sel="5"] > .dayc[data-d="5"] { display: flex; }
+    .plan[data-sel="6"] > [data-d="6"] { display: block; }
+    .plan[data-sel="6"] > .dayc[data-d="6"] { display: flex; }
+    /* Phone: thumb-size controls */
+    .btn, input[type="text"], input[type="number"], input[type="search"], input[type="url"], select { min-height: 44px; }
+    nav.tabs button { min-height: 52px; }
+    .actions .btn { flex: 1 1 calc(50% - 4px); }
+    .meal { padding: 4px 4px 4px 10px; gap: 10px; min-height: 52px; }
+    .meal .name { padding: 10px 0; }
+    .meal .serv { width: 60px; min-height: 44px; font-size: 16px; }
+    .meal .x { min-width: 44px; min-height: 44px; font-size: 22px; }
+    input[type="checkbox"] { width: 24px; height: 24px; }
+    select.add { min-height: 44px; font-size: 16px; }
+    input[type="text"], input[type="number"], input[type="search"], input[type="url"], select, textarea { font-size: 16px; }
+    .srow { grid-template-columns: 28px minmax(0, 1fr) auto; padding: 12px 0; min-height: 52px; align-items: center; }
+    .srow input { margin-top: 0; }
+    .ritem { min-height: 52px; padding: 10px 12px; }
+    footer.data .row .btn { min-height: 44px; }
+    /* Phone: pantry rows become small cards */
+    .ptab thead { display: none; }
+    .ptab, .ptab tbody { display: block; }
+    .ptab tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "nm nm rm" "qty unit low" "cat cat stp"; gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .ptab tr.catrow { display: block; padding: 16px 0 0; border-bottom: 0; }
+    .ptab td { display: block; border: 0; padding: 0; min-width: 0; }
+    .ptab tr.catrow td { padding: 0; }
+    .ptab td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
+    .ptab .c-nm { grid-area: nm; display: flex; align-items: center; gap: 8px; }
+    .ptab .c-rm { grid-area: rm; text-align: right; align-self: center; }
+    .ptab .c-qty { grid-area: qty; } .ptab .c-unit { grid-area: unit; } .ptab .c-low { grid-area: low; }
+    .ptab .c-cat { grid-area: cat; } .ptab .c-stp { grid-area: stp; }
+    .ptab input[type="text"], .ptab input[type="number"], .ptab select { width: 100%; min-width: 0; }
+    .ptab td input.nm { min-width: 0; font-weight: 600; }
+    .ptab .c-stp input { margin: 10px 0 0; }
+    .lnk { min-height: 44px; }
   }
   @media print {
     .top nav, .noprint, footer.data, .banner, select.add, .meal .x { display: none !important; }
@@ -164,11 +250,11 @@
   <header class="top">
     <p class="brand">Mealbook<small>plan the week, track the pantry</small></p>
     <nav class="tabs" aria-label="Sections">
-      <button data-act="tab" data-tab="plan" aria-selected="true">Plan</button>
-      <button data-act="tab" data-tab="shop">Shopping</button>
-      <button data-act="tab" data-tab="pantry">Pantry</button>
-      <button data-act="tab" data-tab="recipes">Recipes</button>
-      <button data-act="tab" data-tab="history">History</button>
+      <button data-act="tab" data-tab="plan" aria-selected="true"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></span>Plan</button>
+      <button data-act="tab" data-tab="shop"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/></svg></span>Shopping</button>
+      <button data-act="tab" data-tab="pantry"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8M9 3v3l-2 3v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9l-2-3V3"/><path d="M7 13h10"/></svg></span>Pantry</button>
+      <button data-act="tab" data-tab="recipes"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13v2H6M9 7h6M9 11h4"/></svg></span>Recipes</button>
+      <button data-act="tab" data-tab="history"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span>History</button>
     </nav>
   </header>
   <div id="banner"></div>
@@ -226,6 +312,7 @@ function mondayOf(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate
 function addDays(s, n) { var d = fromISO(s); d.setDate(d.getDate() + n); return iso(d); }
 function todayISO() { return iso(new Date()); }
 function thisWeek() { return mondayOf(new Date()); }
+function todayIndex() { return (new Date().getDay() + 6) % 7; }
 function fmtDate(s) { var d = fromISO(s); return MON[d.getMonth()] + ' ' + d.getDate(); }
 function weekLabel(wk) {
   var end = addDays(wk, 6), a = fromISO(wk), b = fromISO(end);
@@ -330,7 +417,7 @@ function fmtIngredient(ing) {
 
 /* ---------- state ---------- */
 var state, storageOK = true;
-var ui = { tab: 'plan', week: thisWeek(), recipeId: null, editing: false, rq: '', pq: '', showText: false };
+var ui = { tab: 'plan', week: thisWeek(), day: (new Date().getDay() + 6) % 7, recipeId: null, editing: false, rq: '', pq: '', showText: false };
 function emptyState() { return { version: 1, recipes: [], plans: {}, pantry: [], shopping: {}, sample: false }; }
 function load() { try { var s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch (e) { storageOK = false; } return null; }
 function save() {
@@ -515,13 +602,21 @@ function viewPlan() {
     '<button class="btn" data-act="fill">Fill empty dinners</button>' +
     '<button class="btn" data-act="copy-last">Copy last week</button>' +
     '<button class="btn quiet" data-act="clear-week">Clear week</button></div>';
-  h += '<div class="plan"><div class="ph">Day</div>' + SLOTS.map(function (s) { return '<div class="ph">' + s + '</div>'; }).join('');
+  h += '<div class="daystrip noprint" role="group" aria-label="Pick a day">';
+  for (var j = 0; j < 7; j++) {
+    var dj = addDays(wk, j), nj = 0;
+    SLOTS.forEach(function (s) { nj += (plan.meals[slotKey(j, s)] || []).length; });
+    h += '<button data-act="day" data-i="' + j + '" aria-pressed="' + (j === ui.day) + '"' + (dj === today ? ' class="today"' : '') +
+      ' aria-label="' + DAYS[j] + ' ' + fmtDate(dj) + ', ' + nj + (nj === 1 ? ' meal' : ' meals') + '"><b>' + DAYS[j] + '</b><span>' + fromISO(dj).getDate() + '</span><i' + (nj ? ' class="on"' : '') + '></i></button>';
+  }
+  h += '</div>';
+  h += '<div class="plan" data-sel="' + ui.day + '"><div class="ph">Day</div>' + SLOTS.map(function (s) { return '<div class="ph">' + s + '</div>'; }).join('');
   for (var i = 0; i < 7; i++) {
     var date = addDays(wk, i), isT = date === today;
-    h += '<div class="dayc' + (isT ? ' today' : '') + '"><strong>' + DAYS[i] + (isT ? '<em>Today</em>' : '') + '</strong><span>' + fmtDate(date) + '</span></div>';
+    h += '<div class="dayc' + (isT ? ' today' : '') + '" data-d="' + i + '"><strong>' + DAYS[i] + (isT ? '<em>Today</em>' : '') + '</strong><span>' + fmtDate(date) + '</span></div>';
     SLOTS.forEach(function (s) {
       var k = slotKey(i, s);
-      h += '<div class="cell' + (isT ? ' today' : '') + '" data-slot="' + s + '">' + (plan.meals[k] || []).map(function (m) { return mealChip(m, k); }).join('') +
+      h += '<div class="cell' + (isT ? ' today' : '') + '" data-d="' + i + '" data-slot="' + s + '">' + (plan.meals[k] || []).map(function (m) { return mealChip(m, k); }).join('') +
         '<select class="add" data-change="add-meal" data-slot="' + k + '" aria-label="Add a meal to ' + DAYS[i] + ' ' + s.toLowerCase() + '">' +
         '<option value="">+ Add</option><option value="__leftovers">Leftovers</option><option value="__out">Eat out</option>' +
         (opts ? '<optgroup label="Recipes">' + opts + '</optgroup>' : '') + '</select></div>';
@@ -607,20 +702,20 @@ function viewPantry() {
 function pantryTable(q) {
   var rows = state.pantry.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) >= 0; });
   if (!rows.length) return '<p class="empty">' + (state.pantry.length ? 'No items match.' : 'The pantry is empty. Add what you have, or tick items off a shopping list.') + '</p>';
-  var h = '<table><thead><tr><th>Item</th><th>Amount</th><th>Unit</th><th>Low at</th><th>Staple</th><th>Category</th><th></th></tr></thead><tbody>';
+  var h = '<table class="ptab"><thead><tr><th>Item</th><th>Amount</th><th>Unit</th><th>Low at</th><th>Staple</th><th>Category</th><th></th></tr></thead><tbody>';
   CATS.forEach(function (c) {
     var rs = rows.filter(function (p) { return (p.cat || 'Other') === c; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
     if (!rs.length) return;
     h += '<tr class="catrow"><td colspan="7">' + c + '</td></tr>';
     rs.forEach(function (p) {
       var flag = p.staple ? '' : p.qty <= 0 ? ' <span class="pill warn">Out</span>' : (p.low !== '' && p.low != null && p.qty <= p.low) ? ' <span class="pill warn">Low</span>' : '';
-      h += '<tr><td><input class="nm" type="text" value="' + esc(p.name) + '" aria-label="Name" data-change="p-name" data-id="' + p.id + '">' + flag + '</td>' +
-        '<td><input type="number" min="0" step="any" value="' + esc(p.qty) + '" aria-label="Amount of ' + esc(p.name) + '" data-change="p-qty" data-id="' + p.id + '"></td>' +
-        '<td><input class="unit" type="text" value="' + esc(p.unit) + '" aria-label="Unit of ' + esc(p.name) + '" data-change="p-unit" data-id="' + p.id + '"></td>' +
-        '<td><input type="number" min="0" step="any" value="' + esc(p.low) + '" aria-label="Low stock level for ' + esc(p.name) + '" data-change="p-low" data-id="' + p.id + '"></td>' +
-        '<td><input type="checkbox" aria-label="' + esc(p.name) + ' is a staple" data-change="p-staple" data-id="' + p.id + '"' + (p.staple ? ' checked' : '') + '></td>' +
-        '<td><select aria-label="Category of ' + esc(p.name) + '" data-change="p-cat" data-id="' + p.id + '">' + CATS.map(function (x) { return '<option' + (x === c ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
-        '<td><button class="btn quiet" data-act="p-rm" data-id="' + p.id + '" aria-label="Remove ' + esc(p.name) + '">Remove</button></td></tr>';
+      h += '<tr><td class="c-nm"><input class="nm" type="text" value="' + esc(p.name) + '" aria-label="Name" data-change="p-name" data-id="' + p.id + '">' + flag + '</td>' +
+        '<td class="c-qty" data-l="Amount"><input type="number" min="0" step="any" value="' + esc(p.qty) + '" aria-label="Amount of ' + esc(p.name) + '" data-change="p-qty" data-id="' + p.id + '"></td>' +
+        '<td class="c-unit" data-l="Unit"><input class="unit" type="text" value="' + esc(p.unit) + '" aria-label="Unit of ' + esc(p.name) + '" data-change="p-unit" data-id="' + p.id + '"></td>' +
+        '<td class="c-low" data-l="Low at"><input type="number" min="0" step="any" value="' + esc(p.low) + '" aria-label="Low stock level for ' + esc(p.name) + '" data-change="p-low" data-id="' + p.id + '"></td>' +
+        '<td class="c-stp" data-l="Staple"><input type="checkbox" aria-label="' + esc(p.name) + ' is a staple" data-change="p-staple" data-id="' + p.id + '"' + (p.staple ? ' checked' : '') + '></td>' +
+        '<td class="c-cat" data-l="Category"><select aria-label="Category of ' + esc(p.name) + '" data-change="p-cat" data-id="' + p.id + '">' + CATS.map(function (x) { return '<option' + (x === c ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></td>' +
+        '<td class="c-rm"><button class="btn quiet" data-act="p-rm" data-id="' + p.id + '" aria-label="Remove ' + esc(p.name) + '">Remove</button></td></tr>';
     });
   });
   return h + '</tbody></table>';
@@ -738,12 +833,19 @@ function toast(msg) {
   var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2200);
 }
+// On a phone the recipe opens below the list, so scroll to it; on a wide screen it sits beside the list.
+function showRecipeCard() {
+  var card = document.querySelector('.split.lib > .card');
+  if (card && window.matchMedia && window.matchMedia('(max-width: 860px)').matches) card.scrollIntoView({ block: 'start' });
+  else window.scrollTo(0, 0);
+}
 function ask(msg) { try { return window.confirm(msg); } catch (e) { return false; } }
 function findMeal(wk, k, id) { var l = (state.plans[wk] && state.plans[wk].meals[k]) || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
 
 var ACTS = {
   tab: function (el) { ui.tab = el.dataset.tab; ui.showText = false; render(); window.scrollTo(0, 0); },
-  week: function (el) { var d = +el.dataset.d; ui.week = d === 0 ? thisWeek() : addDays(ui.week, 7 * d); ui.showText = false; render(); },
+  week: function (el) { var d = +el.dataset.d; ui.week = d === 0 ? thisWeek() : addDays(ui.week, 7 * d); if (ui.week === thisWeek()) ui.day = todayIndex(); ui.showText = false; render(); },
+  day: function (el) { ui.day = +el.dataset.i; render(); },
   fill: function () { var n = fillDinners(ui.week); commit(n ? 'Added ' + n + ' dinners, favouring what the pantry covers' : 'No empty dinners to fill'); },
   'copy-last': function () {
     var plan = state.plans[ui.week], has = 0; forEachMeal(plan, function () { has++; });
@@ -758,9 +860,9 @@ var ACTS = {
     if (m.cooked) setCooked(ui.week, k, id, false);
     state.plans[ui.week].meals[k] = state.plans[ui.week].meals[k].filter(function (x) { return x.id !== id; }); commit();
   },
-  'open-recipe': function (el) { ui.tab = 'recipes'; ui.recipeId = el.dataset.id; ui.editing = false; render(); window.scrollTo(0, 0); },
-  'new-recipe': function () { ui.recipeId = null; ui.editing = true; render(); },
-  'edit-recipe': function () { ui.editing = true; render(); },
+  'open-recipe': function (el) { ui.tab = 'recipes'; ui.recipeId = el.dataset.id; ui.editing = false; render(); showRecipeCard(); },
+  'new-recipe': function () { ui.recipeId = null; ui.editing = true; render(); showRecipeCard(); },
+  'edit-recipe': function () { ui.editing = true; render(); showRecipeCard(); },
   'cancel-edit': function () { ui.editing = false; render(); },
   'del-recipe': function () {
     var r = recipeById(ui.recipeId); if (!r || !ask('Delete "' + r.name + '"? Past weeks will show it as a plain meal.')) return;
@@ -776,7 +878,7 @@ var ACTS = {
   print: function () { try { window.print(); } catch (e) { toast('Printing is not available here'); } },
   'rm-extra': function (el, ev) { ev.preventDefault(); var ss = shopState(ui.week); ss.extras = ss.extras.filter(function (x) { return x.id !== el.dataset.id; }); commit(); },
   'p-rm': function (el) { state.pantry = state.pantry.filter(function (p) { return p.id !== el.dataset.id; }); commit(); },
-  'open-week': function (el) { ui.week = el.dataset.wk; ui.tab = 'plan'; render(); window.scrollTo(0, 0); },
+  'open-week': function (el) { ui.week = el.dataset.wk; ui.day = 0; ui.tab = 'plan'; render(); window.scrollTo(0, 0); },
   'reuse-week': function (el) {
     var has = 0; forEachMeal(state.plans[thisWeek()], function () { has++; });
     if (has && !ask('Replace the meals in matching slots of this week?')) return;
@@ -856,6 +958,26 @@ document.addEventListener('input', function (e) {
   if (e.target.id === 'rq') { ui.rq = e.target.value; document.getElementById('rlist').innerHTML = recipeList(); }
   if (e.target.id === 'pq') { ui.pq = e.target.value; document.getElementById('ptable').innerHTML = pantryTable(ui.pq.toLowerCase()); }
 });
+
+var swipe = null;
+document.addEventListener('touchstart', function (e) {
+  swipe = (ui.tab === 'plan' && e.touches.length === 1 && e.target.closest('.plan') && !e.target.closest('input, select, textarea')) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', function (e) {
+  if (!swipe || !window.matchMedia('(max-width: 860px)').matches) return;
+  var t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y; swipe = null;
+  if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+  var step = dx < 0 ? 1 : -1, nd = ui.day + step;
+  if (nd > 6) { ui.week = addDays(ui.week, 7); nd = 0; } else if (nd < 0) { ui.week = addDays(ui.week, -7); nd = 6; }
+  ui.day = nd; render();
+}, { passive: true });
+
+/* ---------- install + offline ---------- */
+if ('serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+// Ask the browser not to clear saved data when space runs low.
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 
 /* ---------- sample data, dated relative to today ---------- */
 function sampleState() {

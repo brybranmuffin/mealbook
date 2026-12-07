@@ -1,6 +1,6 @@
 # Mealbook
 
-A one-person meal planner that runs entirely in your browser. It has no server, no account and no build step. The whole app is the single `index.html` file.
+A one-person meal planner that runs entirely in your browser. It has no server, no account and no build step. The app is `index.html`; `manifest.webmanifest`, `sw.js` and `icons/` let you install it on a phone and open it offline.
 
 ## What it does
 
@@ -10,12 +10,25 @@ A one-person meal planner that runs entirely in your browser. It has no server, 
 - **Recipes**: paste ingredients one per line (`400 g spaghetti`, `1 onion, diced`, `1 1/2 cups flour`). Each recipe shows which ingredients you already have.
 - **History**: past weeks, your most-cooked recipes, recipes you have not made in a while, and "Reuse this week".
 
+## On your phone
+
+On a phone the tabs sit in a bar at the bottom. The plan shows one day at a time: tap a day in the strip, or swipe left and right (swiping past Sunday moves to next week).
+
+**Add it to your home screen** so it opens like an app, full screen and without the browser bar:
+
+- iPhone (Safari): tap Share, then **Add to Home Screen**.
+- Android (Chrome): tap the ⋮ menu, then **Add to Home screen** or **Install app**.
+
+**It works with no signal.** After the first visit the app is saved on the phone. With signal it loads the latest version. With no signal, or after 3 seconds of waiting, it opens the saved copy.
+
+The home-screen app keeps its own saved data, separate from the browser tab on the same phone. Use Export backup and Import backup to move data between them.
+
 Units that add up across recipes: g, kg, oz, lb (weight); ml, l, tsp, tbsp, cup, fl oz (volume); and counts such as can, clove, slice, bunch, or no unit (`2 onions`). The app only adds amounts of the same kind, so "1 kg rice" and "1 cup rice" stay separate lines.
 
 ## Host it on GitHub Pages
 
 1. Create a new repository on GitHub, for example `mealbook`. Private repos need a paid plan for Pages; a public repo is fine because your data never goes into it.
-2. Upload `index.html` (and this README) to the repository root.
+2. Upload `index.html`, `manifest.webmanifest`, `sw.js` and the `icons` folder (and this README) to the repository root.
 3. Open **Settings → Pages**. Under "Build and deployment", choose **Deploy from a branch**, pick `main` and `/ (root)`, then **Save**.
 4. After a minute the app is live at `https://<your-username>.github.io/mealbook/`.
 
